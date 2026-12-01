@@ -6,7 +6,7 @@ The WT9932P4-TINY has no WiFi or Bluetooth, and Safari on iPhone/iPad cannot use
 - No router or Internet is needed; it works on stage. iOS will say "No Internet connection": that is expected.
 - From the phone you can do everything, including updating the **pedalboard** firmware (pedalboard 1.3.8 or later; see below).
 - If the bridge is off or disconnected, the pedalboard works exactly as without it.
-- Firmware: bridge **1.1.6** (same code as 1.1.3, with the current web app inside), requires pedalboard firmware **1.3.4** or later; updating the pedalboard over WiFi requires **1.3.8** or later.
+- Firmware: bridge **1.1.8** (with the current web app inside; since 1.1.7 a sleeping phone cannot stall the bridge, dead connections are closed and an interrupted bridge update is cancelled after ~30 s), requires pedalboard firmware **1.3.4** or later; updating the pedalboard over WiFi requires **1.3.8** or later.
 
 > The password is the same for everyone who downloads this release. To change it, rebuild `bridge-firmware` (ESP-IDF 5.4.4, `idf.py menuconfig` → "Ponte WiFi pedaliera").
 

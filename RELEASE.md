@@ -1,44 +1,49 @@
-# Release notes — firmware 1.3.8 + WiFi bridge 1.1.6 (2026-11-28)
+# Release notes — firmware 1.3.10 + WiFi bridge 1.1.8 (2026-12-01)
 
-Firmware for WT9932P4-TINY / ESP32-P4, built with ESP-IDF 5.4.4. Tested on hardware by the author with a Pocket Master running **CFW 1.1.1** (Stock MIDI map), including the WiFi bridge on a Waveshare ESP32-S3-Nano and an iPhone.
+Firmware for WT9932P4-TINY / ESP32-P4, built with ESP-IDF 5.4.4. Tested on hardware by the author with a Pocket Master running **CFW 1.1.1** (Stock MIDI map), the WiFi bridge on a Waveshare ESP32-S3-Nano and an iPhone: normal use, block switches right after a preset change, Global EQ next slot, web app (unsaved changes, USB unplug/replug, iPhone sleep), and unplugging the Pocket Master while sending (no restart).
 
-Update with OTA: open `docs/index.html` (or the GitHub Pages link), connect, tab **Backup & firmware**, select `firmware/pedaliera-firmware.bin`. The bootloader, partition table and OTA data are unchanged (first-time installation is the same). Saving a backup of your configuration before updating is recommended. The first update to 1.3.8 must be done with the USB cable; after that the pedalboard can also be updated from an iPhone through the WiFi bridge.
+Update with OTA: open `docs/index.html` (or the GitHub Pages link), connect, tab **Backup & firmware**, select `firmware/pedaliera-firmware.bin`. From 1.3.8 on this also works from an iPhone through the WiFi bridge. The bootloader, partition table and OTA data are unchanged. Stored configurations are compatible in both directions.
 
 WiFi bridge: update it over WiFi (`http://192.168.4.1/aggiorna`) with `wifi-bridge/bridge-firmware.bin`. Its other files are unchanged.
 
-## New in 1.3.8
+## New in 1.3.10 — reliability review
 
-### Firmware updates from an iPhone / iPad
-- The pedalboard now accepts firmware updates sent through the optional WiFi bridge (before, they were USB-only).
-- Each chunk carries its position: a lost or repeated chunk is rejected at once instead of at the end.
-- An update running from one link (USB or WiFi) cannot be disturbed by the other; after 30 s of silence (for example a phone that went to sleep) a new update can start from either link.
-- Safety is unchanged: the image is activated only if it is complete and its SHA-256 is correct, and rollback is enabled. If anything goes wrong the previous firmware stays.
-- Web app: larger chunks over WiFi (faster), progress percentage, a clear message when the pedalboard firmware is too old for WiFi updates.
+A full review of the firmware, the web app and the bridge looked for concrete failure scenarios; the important ones are fixed.
 
-### Scenes in sync with Pocket Master CFW 1.1.1
-- With CFW 1.1.x, a preset changed on the Pocket Master while SC1/SC2 is playing is not always announced over USB, so the pedalboard stayed on the old preset and its scene buttons did the opposite. While idle, the pedalboard now asks for the current preset once per second (a 14-byte request that does not wait for acknowledgements, so footswitches are not delayed). If the preset changed, scene, LEDs, OLED and preset values are resynchronized; if not, nothing happens.
-- After a preset change while SC1/SC2 was active, the pedalboard also sends Base (CC 85) so the Pocket Master and the pedalboard agree.
+### On stage (firmware)
+- **Pocket Master unplugged or switched off while a command was being sent:** the pedalboard could restart (the TX task used a USB transfer that the disconnect had just freed). The transfer is now re-checked under a lock, the RX recovery is protected too, and half-received data is cleared on every connect/disconnect.
+- **Preset stuck:** a lost preset selection left the pedalboard waiting forever for its confirmation (wrong preset on the OLED, block LEDs off, fallback check stopped). After about 1.2 s it now follows the preset the Pocket Master reports. The "waiting for preset X" state is set before the command is sent, so a late reply about the old preset is ignored.
+- **Block switch right after a preset change:** within about 0.5 s the new preset's block states are unknown, so the toggle could go the wrong way. The press is kept (the OLED shows e.g. "DRV ...") and applied in the right direction when the states arrive.
+- **Logging:** per-message console output (Pocket Master acknowledgements, button presses, pedal values) moved to debug level; the 115200-baud console blocked the caller. A configuration save no longer copies the whole ~11 KB command to the console.
+- **Lines to the web app:** a long reply holds the channel until its newline; status lines are written whole or skipped, never in the middle (USB and bridge). A save damaged on the way now gets an error reply.
+- **Bridge link:** stopping or reconfiguring the bridge no longer races status writes from other tasks; 16 KB receive buffer.
+- `set_layer` accepts only valid layer numbers.
 
-### Global EQ slots (CFW 1.1+, CC 116)
-- Ready-made CC commands for Global EQ slots 1–4 (Global EQ on/off moved to the same group).
-- New footswitch action **Global EQ: next slot**: each press moves to the next ticked slot and shows it on the OLED. After power-on the first press goes to the first ticked slot (the pedalboard cannot read the active slot). The ticked slots are stored in an existing field, so the configuration size does not change. This action is verified on the computer (save / reload) but not yet tested on hardware by the author.
+### Global EQ: next slot (CFW 1.1+)
+- The pedalboard reads the active Global EQ slot with the CFW command `12 18 00` when the Pocket Master connects, uses the notification the pedal sends when the slot changes, and re-reads it every ~5 s while idle. The next press always continues from the slot that is really active. With older CFW versions the action works as before.
 
-### Diagnostics
-- Short Pocket Master messages that the pedalboard does not recognize, plus preset and block notifications, appear in the web app monitor (tab Advanced) as `pm_rx` lines (at most 10 per second, never blocking).
-- A firmware line that is not an update command is no longer parsed twice, so a configuration save does not need more RAM.
+### Web app
+- Unsaved changes: orange marker on the Save button, a label showing where the configuration comes from, a warning when closing the page; an automatic re-read (WiFi or USB reconnection) never overwrites unsaved changes.
+- Pre-save check with the firmware's rules and exact messages (e.g. "GPIO 18 used twice: Button 3 and LED Button 5"); GPIO 10/11 (OLED) and 24/25 (USB) blocked; confirmation before saving defaults that were never read from the pedalboard; visible error when nothing was sent or no reply arrives.
+- Automatic reconnection over USB after an unplug or a pedalboard restart (also after a firmware update); on iPhone a silent bridge (dead connection after sleep) triggers a reconnect.
+- Preset menus P01…F50 instead of a 0–99 number (5 used to select P06).
+- Backups are checked and summarized before they replace the configuration.
+- Removing a button keeps USB MIDI profiles and button combinations on the right buttons; removing a pedal keeps per-patch profiles on the right pedal; a new layer is reachable from "Switch layer" buttons that cycled through all layers.
+- Fields are no longer re-drawn while you type.
 
-### Pocket Master CFW 1.1.1
-- The effect data of CFW 1.1.1 is identical to CFW 1.0.3: the 161 effects / 730 parameters are unchanged. The only new MIDI function is CC 116 (Global EQ slot).
+### WiFi bridge 1.1.8
+- A phone that sleeps without closing the connection no longer stalls the bridge (1 s send timeout instead of 5 s per message, TCP keep-alive, failing clients closed).
+- No memory leak when the HTTP server is busy (at most 5 queued messages; extra ones are dropped and freed).
+- An interrupted bridge update (`/aggiorna`) is cancelled after ~30 s; the previous version stays.
 
-## Included from 1.3.4
-- Optional WiFi bridge for iPhone / iPad (`wifi-bridge/`), compressed configuration saving, phone layout and save confirmation messages.
+### Pocket Master CFW
+- Checked against CFW 1.1.2 (2026-11-29): a display-only fix. Effect data and MIDI map are unchanged.
 
-## Included from 1.2.0
-- Reliable multi-action footswitches (ACK-paced SysEx, settle times after preset/scene changes).
-- Expression pedals by block → effect → parameter in real units, soft takeover from the preset value, effect-mismatch warning.
-- Set parameter (A/B) and Change effect (A/B, with parameters) actions; LEDs follow the real preset state.
-- Tap tempo can set the preset BPM on the Pocket Master CFW (CC 68/69); ready-made CFW commands.
-- 161 effects including the CFW's own models; Italian / English web app with tabs, backups and automatic configuration read.
+## Included from 1.3.8
+- Firmware updates from an iPhone/iPad through the WiFi bridge; scenes in sync with CFW 1.1.x (idle preset check); Global EQ slot commands (CC 116); `pm_rx` diagnostics.
+
+## Included from 1.3.4 and 1.2.0
+- Optional WiFi bridge, compressed configuration saving, phone layout; reliable multi-action footswitches, expression pedals in real units with soft takeover, Set parameter / Change effect actions, CFW tap tempo, 161 effects, Italian / English web app.
 
 ## Data sources
 Effect data comes from the open-source SonicMaster editor and from the public data of the [Pocket Master CFW web app](https://pocketmaster-cfw.guitar-training-generator.com/). Pocket Master CFW is an unofficial community project; this pedalboard is not affiliated with Sonicake or the CFW authors.

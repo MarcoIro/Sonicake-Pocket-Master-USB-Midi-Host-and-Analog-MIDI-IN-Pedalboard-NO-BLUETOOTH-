@@ -1146,6 +1146,15 @@ html { -webkit-text-size-adjust: 100%; }
 }
 .toast-ok { background: #065f46; color: #ecfdf5; border: 1px solid #10b981; }
 .toast-error { background: #7f1d1d; color: #fef2f2; border: 1px solid #ef4444; }
+.toast-warn { background: #78350f; color: #fffbeb; border: 1px solid #f59e0b; }
+.toast { white-space: pre-line; }
+/* Modifiche non ancora salvate sulla pedaliera: pallino sul pulsante Salva */
+#saveBtn.unsaved { position: relative; box-shadow: 0 0 0 2px #f59e0b; }
+#saveBtn.unsaved::after { content: ""; position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%; background: #f59e0b; border: 2px solid #0d1117; }
+/* Da dove viene la configurazione mostrata */
+.config-source { font-size: 0.8rem; padding: 4px 10px; border-radius: 999px; align-self: center; }
+.config-source.ok { color: #3fb950; background: rgba(63, 185, 80, 0.12); }
+.config-source.warn { color: #f59e0b; background: rgba(245, 158, 11, 0.12); }
 
 </style>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -1821,6 +1830,7 @@ html { -webkit-text-size-adjust: 100%; }
         <!-- Footer Actions Bar -->
         <footer class="actions-bar">
             <button id="loadDefaultsBtn" class="btn warning-btn">Ripristina Default</button>
+            <span id="configSourceBadge" class="config-source warn" role="status"></span>
             <div class="right-actions">
                 <button id="readConfigBtn" class="btn primary-btn" hidden title="Leggi e carica la configurazione attualmente salvata sull'ESP32-P4">📥 Leggi da ESP32-P4</button>
                 <button id="importBtn" class="btn secondary-btn">Importa JSON</button>
@@ -2291,7 +2301,7 @@ function renderGeqCycleFields(obj, onchangeTemplate) {
     const mask = (Number(obj.param1) & 15) || 15;
     const rows = [0, 1, 2, 3].map(slot => `<label class="toggle-row"><input type="checkbox" ${mask & (1 << slot) ? 'checked' : ''} onchange="${onchangeTemplate.replace('%SLOT%', slot)}"> Slot ${slot + 1}</label>`).join('');
     return `<div class="expr-subpanel"><strong>Slot da scorrere</strong>${rows}
-        <small>Ogni pressione passa allo slot spuntato successivo (es. 1 → 3 → 4 → 1) e lo mostra sull'OLED. Dopo l'accensione la prima pressione va al primo slot spuntato. Richiede il Pocket Master CFW 1.1 o più recente; nomi e regolazioni degli slot si fanno nella web app del CFW.</small></div>`;
+        <small>Ogni pressione passa allo slot spuntato successivo (es. 1 → 3 → 4 → 1) e lo mostra sull'OLED. La pedaliera legge dal Pocket Master quale slot è attivo (anche se lo cambi sul pedale), quindi parte sempre dallo slot giusto. Richiede il Pocket Master CFW 1.1 o più recente; nomi e regolazioni degli slot si fanno nella web app del CFW.</small></div>`;
 }
 
 function updateGeqSlotMask(layer, buttonId, fnIndex, slot, enabled) {
@@ -3083,6 +3093,13 @@ function populatePresetSelect() {
 }
 populatePresetSelect();
 
+/* Opzioni "P01 … F50" per i menu dei preset (il valore resta l'indice 0–99). */
+function presetOptionsHtml(selected) {
+    const sel = Number(selected);
+    return Array.from({ length: 100 }, (_, p) =>
+        `<option value="${p}" ${sel === p ? 'selected' : ''}>${p < 50 ? 'P' : 'F'}${String((p % 50) + 1).padStart(2, '0')}</option>`).join('');
+}
+
 // ═══ Module Grid (Live State) ══════════════════════════════════════
 function renderModulesGrid() {
     modulesGrid.innerHTML = '';
@@ -3463,8 +3480,8 @@ function renderButtons() {
         } else if (btn.action === 2) {
             paramHTML = `
                 <div class="form-group">
-                    <label>Preset Indice (0-99)</label>
-                    <input type="number" min="0" max="99" value="${btn.param1}" onchange="updateBtnParam(${activeLayer}, '${hardwareButton.id}', 'param1', this.value)">
+                    <label>Preset</label>
+                    <select onchange="updateBtnParam(${activeLayer}, '${hardwareButton.id}', 'param1', this.value)">${presetOptionsHtml(btn.param1)}</select>
                 </div>
             `;
         } else if (btn.action === 4) {
@@ -3605,7 +3622,7 @@ function renderExtraButtonFunction(layer, buttonId, fn, index) {
     const field = (key, value, label, min = 0, max = 127) => `<div class="form-group"><label>${label}</label><input type="number" min="${min}" max="${max}" value="${value ?? 0}" onchange="updateExtraButtonFunction(${layer}, '${buttonId}', ${index}, '${key}', this.value)"></div>`;
     let actionFields = '';
     if (fn.action === 1) actionFields = `<div class="form-group"><label>Modulo</label><select onchange="updateExtraButtonFunction(${layer}, '${buttonId}', ${index}, 'param1', this.value)">${MODULE_NAMES.map(m => `<option value="${m.id}" ${fn.param1 === m.id ? 'selected' : ''}>${m.name} (${m.full})</option>`).join('')}</select></div>`;
-    else if (fn.action === 2) actionFields = field('param1', fn.param1, 'Preset (0–99)', 0, 99);
+    else if (fn.action === 2) actionFields = `<div class="form-group"><label>Preset</label><select onchange="updateExtraButtonFunction(${layer}, '${buttonId}', ${index}, 'param1', this.value)">${presetOptionsHtml(fn.param1)}</select></div>`;
     else if (fn.action === 4) {
         const choices = key => configData.layers.map((item, layerIndex) => `<label class="toggle-row"><input type="checkbox" ${(Number(fn[key]) & (1 << layerIndex)) ? 'checked' : ''} onchange="updateExtraLayerMask(${layer}, '${buttonId}', ${index}, '${key}', ${layerIndex}, this.checked)"> Layer ${String.fromCharCode(65 + layerIndex)} (${item.name})</label>`).join('');
         actionFields = `<div class="expr-subpanel"><strong>Layer con pressione breve</strong>${choices('layer_short_mask')}<strong style="display:block;margin-top:8px">Layer con pressione lunga</strong>${choices('layer_long_mask')}</div>`;
@@ -3617,7 +3634,7 @@ function renderExtraButtonFunction(layer, buttonId, fn, index) {
     else if (fn.action === 13) actionFields = `<small>FREEZE invia CC 114: 127 alla prima pressione, 0 alla seconda. Il LED si spegne al cambio patch e la successiva pressione riparte da 127.</small>`;
     else if (fn.action === ACTION_GEQ_CYCLE) actionFields = renderGeqCycleFields(fn, `updateGeqSlotMask(${layer}, '${buttonId}', ${index}, %SLOT%, this.checked)`);
     else if (fn.action === 7) actionFields = `<div class="form-group"><label>SysEx Hex</label><input type="text" value="${fn.sysex_hex || ''}" onchange="updateExtraButtonFunction(${layer}, '${buttonId}', ${index}, 'sysex_hex', this.value)"></div>`;
-    else if (fn.action === 9) actionFields = field('default_scene_patch', fn.default_scene_patch < 100 ? fn.default_scene_patch : 0, 'Patch di destinazione (0–99)', 0, 99);
+    else if (fn.action === 9) actionFields = `<div class="form-group"><label>Patch di destinazione</label><select onchange="updateExtraButtonFunction(${layer}, '${buttonId}', ${index}, 'default_scene_patch', this.value)">${presetOptionsHtml(fn.default_scene_patch < 100 ? fn.default_scene_patch : 0)}</select></div>`;
     const supportsBehavior = [1, 2, 8, 9, 14, 15].includes(fn.action);
     const pressMode = supportsBehavior
         ? (fn.trigger === 1 ? (fn.mode === 1 ? 'long_momentary' : fn.mode === 4 ? 'long_cc_fixed' : 'long_toggle') : (fn.mode === 1 ? 'short_momentary' : fn.mode === 2 ? 'short_hold' : fn.mode === 4 ? 'short_cc_fixed' : 'short_toggle'))
@@ -3909,8 +3926,14 @@ function addExprPedal() {
 }
 
 function removeExprPedal(index) {
-    if (!confirm(`Rimuovere il pedale espressione ${index + 1}?`)) return;
+    if (!confirm(`${t('Rimuovere il pedale espressione')} ${index + 1}?`)) return;
     configData.expression_pedals.splice(index, 1);
+    let orphaned = 0;
+    (configData.expression_patch_settings || []).forEach(item => {
+        if (item.pedal_index === index) { item.enabled = false; orphaned++; }
+        else if (item.pedal_index > index) item.pedal_index--;
+    });
+    if (orphaned) showToast(`${orphaned} ${t('profili per patch usavano questo pedale: sono stati disattivati.')}`, 'warn');
     renderExprPedals();
 }
 
@@ -4265,9 +4288,22 @@ function addButton() {
 function removeButton(buttonId) {
     const button = configData.hardware.buttons.find(item => item.id === buttonId);
     if (!button || !confirm(`Rimuovere il tasto su GPIO ${button.gpio ?? 'non assegnato'} da tutti i layer?`)) return;
+    const removedIndex = configData.hardware.buttons.indexOf(button);
     configData.hardware.buttons = configData.hardware.buttons.filter(item => item.id !== buttonId);
     configData.layers.forEach(layer => { layer.buttons = layer.buttons.filter(item => item.button_id !== buttonId); });
+    /* I profili USB MIDI e le combinazioni di tasti sono per posizione: si spostano con i tasti. */
+    if (Array.isArray(configData.usb_midi_buttons)) configData.usb_midi_buttons.splice(removedIndex, 1);
+    let comboChanged = false;
+    [configData.mode_switch, configData.expression_killswitch].forEach(combo => {
+        if (!combo) return;
+        ['button_a', 'button_b'].forEach(key => {
+            if (combo[key] === removedIndex) { combo.enabled = false; comboChanged = true; }
+            else if (combo[key] > removedIndex) combo[key]--;
+        });
+    });
+    if (comboChanged) showToast(t('Il tasto rimosso faceva parte di una combinazione (commutazione o killswitch): la combinazione è stata disattivata, sceglila di nuovo nella scheda Pedali.'), 'warn');
     renderButtons();
+    renderExpressionKillswitch();
 }
 
 function addLayer() {
@@ -4277,8 +4313,16 @@ function addLayer() {
         return;
     }
     const layerNumber = configData.layers.length;
-    const name = prompt('Nome del nuovo layer:', `Layer ${String.fromCharCode(65 + layerNumber)}`);
+    const name = prompt(t('Nome del nuovo layer:'), `Layer ${String.fromCharCode(65 + layerNumber)}`);
     if (name === null) return;
+    const allBefore = (1 << layerNumber) - 1;
+    const addBit = (obj) => {
+        if (obj && Number(obj.layer_short_mask) === allBefore) obj.layer_short_mask = allBefore | (1 << layerNumber);
+    };
+    configData.layers.forEach(layer => layer.buttons.forEach(button => {
+        addBit(button);
+        (button.functions || []).forEach(addBit);
+    }));
     configData.layers.push({
         id: `layer-${Date.now()}`,
         name: name.trim() || `Layer ${String.fromCharCode(65 + layerNumber)}`,
@@ -4295,13 +4339,18 @@ function removeLayer(index) {
 
     // Drop the deleted layer's bit and shift higher layer indexes down in all
     // per-button short and long cycle masks.
-    configData.layers.forEach(item => item.buttons.forEach(button => {
+    const dropBit = (obj) => {
         for (const field of ['layer_short_mask', 'layer_long_mask']) {
-            const mask = Number(button[field] || 0);
+            if (obj[field] == null) continue;
+            const mask = Number(obj[field] || 0);
             const lower = mask & ((1 << index) - 1);
             const upper = (mask >> (index + 1)) << index;
-            button[field] = lower | upper;
+            obj[field] = lower | upper;
         }
+    };
+    configData.layers.forEach(item => item.buttons.forEach(button => {
+        dropBit(button);
+        (button.functions || []).forEach(dropBit);
     }));
 
     configData.layers.splice(index, 1);
@@ -4313,6 +4362,19 @@ function removeLayer(index) {
 }
 
 // ═══ Device Status Update ══════════════════════════════════════════
+/* Ridisegna tasti e pedali, ma non mentre l'utente sta scrivendo in un campo
+   (si perderebbe il testo): aspetta che esca dal campo. */
+let cardsRerenderPending = false;
+function rerenderCardsWhenIdle() {
+    const active = document.activeElement;
+    const editing = active && active.closest && active.closest('#buttonsGrid, #exprGrid, #exprPedalsGrid') &&
+        ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName);
+    if (!editing) { cardsRerenderPending = false; renderExprPedals(); renderButtons(); return; }
+    if (cardsRerenderPending) return;
+    cardsRerenderPending = true;
+    active.addEventListener('blur', () => setTimeout(rerenderCardsWhenIdle, 0), { once: true });
+}
+
 function updateDeviceStatus(data) {
     const previousMode = deviceState.mode;
     deviceState.mode = data.mode === 'usb_midi' ? 'usb_midi' : 'pocket_master';
@@ -4332,7 +4394,7 @@ function updateDeviceStatus(data) {
         const changed = JSON.stringify(effects) !== JSON.stringify(deviceState.effects || []);
         deviceState.effects = effects;
         /* Gli avvisi "effetto diverso da quello della patch" dipendono da questi dati. */
-        if (changed) { renderExprPedals(); renderButtons(); }
+        if (changed) rerenderCardsWhenIdle();
     }
 
     pmStatus.textContent = data.connected ? '✅ Connesso (USB Host)' : '❌ Disconnesso';
@@ -4374,66 +4436,92 @@ function updateDeviceStatus(data) {
 }
 
 // ═══ WebSerial Communication ════════════════════════════════════════
+/* Collegamento via cavo (2026-12): chiusura sempre pulita, cavo staccato o
+   pedaliera riavviata riconosciuti subito, e ricollegamento automatico alla
+   stessa pedaliera quando torna (es. dopo un aggiornamento firmware), a meno
+   che l'utente abbia premuto "Disconnetti". */
+let serialUserClosed = false;
+let lastSerialPortInfo = null;
+
+const settleQuickly = (promise, ms = 800) =>
+    Promise.race([Promise.resolve(promise).catch(() => {}), new Promise(resolve => setTimeout(resolve, ms))]);
+
+async function closeSerialPort(message) {
+    const closing = port;
+    if (!closing || closing.wifi) return;
+    port = null;
+    const r = reader, w = writer;
+    reader = null;
+    writer = null;
+    if (r) await settleQuickly(r.cancel());
+    if (w) await settleQuickly(w.close());
+    await settleQuickly(readPipePromise);
+    await settleQuickly(writePipePromise);
+    readPipePromise = writePipePromise = null;
+    await settleQuickly(closing.close());
+    statusDot.className = 'status-dot disconnected';
+    statusText.textContent = message || t('Disconnesso (WebSerial)');
+    connectBtn.textContent = 'Connetti Seriale';
+    setReadButtonsVisible(false);
+}
+
+async function openSerialPort(selected) {
+    await selected.open({ baudRate: 115200 });
+    port = selected;
+    serialUserClosed = false;
+    try { lastSerialPortInfo = selected.getInfo(); } catch (e) { lastSerialPortInfo = null; }
+
+    statusDot.className = 'status-dot connected';
+    statusText.textContent = 'Connesso (ESP32-P4)';
+    connectBtn.textContent = 'Disconnetti';
+    log('Connessione WebSerial stabilita.', 'system');
+
+    const textDecoder = new TextDecoderStream();
+    readPipePromise = selected.readable.pipeTo(textDecoder.writable);
+    readPipePromise.catch(() => {});
+    reader = textDecoder.readable.getReader();
+
+    const textEncoder = new TextEncoderStream();
+    writePipePromise = textEncoder.readable.pipeTo(selected.writable);
+    writePipePromise.catch(() => {});
+    writer = textEncoder.writable.getWriter();
+
+    readSerialLoop(selected, reader);
+    await sendJson({ cmd: "get_status" });
+    await sendJson({ cmd: "req_state" });
+    setReadButtonsVisible(true);
+    /* Carica subito la configurazione salvata sulla pedaliera, a meno che
+       ci siano modifiche o un backup non ancora salvati (lo dice un avviso). */
+    setTimeout(() => requestConfigFromDevice({ auto: true }), 400);
+}
+
 async function connectSerial() {
     if (!('serial' in navigator)) {
-        alert('WebSerial non è supportato su questo browser. Usa Google Chrome o Microsoft Edge.');
+        alert(t('WebSerial non è supportato su questo browser. Usa Google Chrome o Microsoft Edge.'));
         return;
     }
     if (port) {
-        // Disconnect
-        try {
-            if (reader) { await reader.cancel(); reader = null; }
-            if (writer) { await writer.close(); writer = null; }
-            await port.close();
-            port = null;
-        } catch (e) { /* ignore */ }
-        statusDot.className = 'status-dot disconnected';
-        statusText.textContent = 'Disconnesso (WebSerial)';
-        connectBtn.textContent = 'Connetti Seriale';
-        setReadButtonsVisible(false);
+        serialUserClosed = true;
+        await closeSerialPort(t('Disconnesso (WebSerial)'));
         log('Connessione WebSerial chiusa.', 'system');
         return;
     }
-
     try {
-        port = await navigator.serial.requestPort();
-        await port.open({ baudRate: 115200 });
-
-        statusDot.className = 'status-dot connected';
-        statusText.textContent = 'Connesso (ESP32-P4)';
-        connectBtn.textContent = 'Disconnetti';
-        log('Connessione WebSerial stabilita.', 'system');
-
-        const textDecoder = new TextDecoderStream();
-        readPipePromise = port.readable.pipeTo(textDecoder.writable);
-        readPipePromise.catch(() => {});
-        reader = textDecoder.readable.getReader();
-
-        const textEncoder = new TextEncoderStream();
-        writePipePromise = textEncoder.readable.pipeTo(port.writable);
-        writePipePromise.catch(() => {});
-        writer = textEncoder.writable.getWriter();
-
-        readSerialLoop();
-        await sendJson({ cmd: "get_status" });
-        await sendJson({ cmd: "req_state" });
-        setReadButtonsVisible(true);
-        /* Carica subito la configurazione salvata sulla pedaliera, a meno che
-           in questa sessione sia stato aperto un backup non ancora salvato. */
-        if (!window.backupLoadedNotSaved) setTimeout(() => requestConfigFromDevice(), 400);
-        else log('Backup aperto da file: premi "Leggi Config" se vuoi invece la configurazione della pedaliera.', 'system');
-
+        await openSerialPort(await navigator.serial.requestPort());
     } catch (err) {
         log(`Errore di connessione seriale: ${err}`, 'error');
+        if (err && err.name !== 'NotFoundError') /* NotFoundError = finestra chiusa senza scegliere */
+            showToast(`❌ ${t('Collegamento non riuscito')}: ${err.message || err}. ${t('Se la porta è aperta in un\'altra scheda o programma, chiudilo e riprova.')}`, 'error');
+        if (port && !port.wifi) await closeSerialPort();
         port = null;
     }
 }
 
-async function readSerialLoop() {
+async function readSerialLoop(activePort, activeReader) {
     let lineBuffer = '';
     try {
         while (true) {
-            const { value, done } = await reader.read();
+            const { value, done } = await activeReader.read();
             if (done) break;
             lineBuffer += value;
             const lines = lineBuffer.split('\n');
@@ -4447,6 +4535,33 @@ async function readSerialLoop() {
     } catch (err) {
         log(`Errore lettura seriale: ${err}`, 'error');
     }
+    /* Uscita non chiesta dall'utente: cavo staccato o pedaliera riavviata. */
+    if (port === activePort) {
+        await closeSerialPort(t('Pedaliera scollegata — si ricollega da sola'));
+        showToast(t('Pedaliera scollegata. Quando torna disponibile (cavo o riavvio) mi ricollego da solo; le modifiche non salvate restano qui.'), 'warn');
+    }
+}
+
+if ('serial' in navigator) {
+    navigator.serial.addEventListener('disconnect', (event) => {
+        if (port && event.target === port) closeSerialPort(t('Pedaliera scollegata — si ricollega da sola'));
+    });
+    navigator.serial.addEventListener('connect', (event) => {
+        if (port || serialUserClosed || !lastSerialPortInfo) return;
+        let info = {};
+        try { info = event.target.getInfo(); } catch (e) { /* ignore */ }
+        if (info.usbVendorId !== lastSerialPortInfo.usbVendorId || info.usbProductId !== lastSerialPortInfo.usbProductId) return;
+        /* La pedaliera ha bisogno di un attimo dopo il riavvio. */
+        setTimeout(async () => {
+            if (port) return;
+            try {
+                await openSerialPort(event.target);
+                showToast(t('✅ Pedaliera ricollegata.'), 'ok');
+            } catch (err) {
+                log(`Ricollegamento automatico non riuscito: ${err}`, 'error');
+            }
+        }, 1500);
+    });
 }
 
 function applyLoadedConfig(loadedData) {
@@ -4472,6 +4587,7 @@ function applyLoadedConfig(loadedData) {
         readConfigHeaderBtn.textContent = '📥 Leggi Config';
     }
     log('✅ Configurazione caricata con successo da ESP32-P4 e sincronizzata nell\'editor!', 'system');
+    markConfigClean('device');
 }
 
 function renderExpressionDeadband() {
@@ -4514,7 +4630,7 @@ function handleReceivedLine(lineStr) {
                 try {
                     const parsed = JSON.parse(configChunkTransfer.chunks.join(''));
                     configChunkTransfer = null;
-                    applyLoadedConfig(parsed);
+                    if (shouldApplyIncomingConfig()) applyLoadedConfig(parsed);
                 } catch (error) {
                     configChunkTransfer = null;
                     log(`Configurazione ricevuta ma non valida: ${error.message}`, 'error');
@@ -4530,23 +4646,26 @@ function handleReceivedLine(lineStr) {
             renderOledSimulator();
 
         } else if (msg.type === 'config' && msg.data) {
-            applyLoadedConfig(msg.data);
+            if (shouldApplyIncomingConfig()) applyLoadedConfig(msg.data);
 
         } else if (msg.type === 'ack') {
             log(`✅ ACK: ${msg.cmd}`, 'system');
             if (msg.cmd === 'set_config' && typeof showToast === 'function') {
-                showToast('✅ Salvato sulla pedaliera. Rileggo la configurazione per conferma…', 'ok');
+                onSaveResult(true);
+                showToast(t('✅ Salvato sulla pedaliera. Rileggo la configurazione per conferma…'), 'ok');
                 /* Rilettura: mostra subito se le impostazioni sono state davvero tenute. */
-                setTimeout(() => requestConfigFromDevice(), 600);
+                setTimeout(() => requestConfigFromDevice({ auto: true }), 600);
             }
 
         } else if (msg.type === 'error') {
             log(`❌ Errore [${msg.cmd}]: ${msg.reason}`, 'error');
             if (msg.cmd === 'set_config' && typeof showToast === 'function') {
+                onSaveResult(false);
                 const reasons = {
                     'Invalid configuration': 'una o più impostazioni non sono accettate (per esempio un GPIO usato due volte, un pedale attivo senza GPIO, o la combinazione di tasti per cambiare modalità)',
                     'Unable to save configuration to flash': 'la memoria della pedaliera non è riuscita a salvare (la configurazione precedente resta valida). Aggiorna la pedaliera al firmware 1.3.3 o successivo',
                     'Not enough memory to stage configuration': 'memoria temporanea insufficiente sulla pedaliera: riprova',
+                    'Damaged data received': 'i dati sono arrivati rovinati (collegamento disturbato), non è stato salvato niente: riprova',
                 };
                 const reason = String(msg.reason || '');
                 const key = Object.keys(reasons).find(k => reason.startsWith(k));
@@ -4684,6 +4803,9 @@ async function uploadFirmware() {
         await sendOtaCommand({ cmd: 'ota_finish' });
         status.textContent = t('Firmware installato. La pedaliera si sta riavviando…');
         showToast(`✅ ${t('Firmware installato. La pedaliera si sta riavviando…')}`, 'ok');
+        /* Pronti per un altro aggiornamento senza ricaricare la pagina. */
+        input.value = '';
+        input.disabled = false;
     } catch (error) {
         status.textContent = `${t('Aggiornamento non riuscito')}: ${error.message}. ${t('Il firmware di prima resta installato: puoi riprovare.')}`;
         log(status.textContent, 'error');
@@ -4709,13 +4831,16 @@ document.getElementById('addButtonBtn').addEventListener('click', addButton);
 document.getElementById('addLayerBtn').addEventListener('click', addLayer);
 document.getElementById('addExprBtn').addEventListener('click', addExprPedal);
 
-async function requestConfigFromDevice() {
+async function requestConfigFromDevice(opts) {
+    const auto = Boolean(opts && opts.auto === true);
     if (!writer) {
-        alert('Non connesso via WebSerial! Fai clic prima su "Connetti Seriale" per collegarti all\'ESP32-P4.');
+        if (!auto) showToast(t('Pedaliera non collegata: premi prima "Connetti Seriale".'), 'error');
         log('Impossibile leggere la configurazione: porta seriale non connessa.', 'error');
         return;
     }
+    if (!confirmConfigRead(auto)) return;
     log('📥 Richiesta configurazione memorizzata su ESP32-P4...', 'system');
+    noteConfigRequested();
     sendJson({ cmd: "get_config" });
     if (readConfigBtn) {
         readConfigBtn.disabled = true;
@@ -4741,24 +4866,11 @@ if (readConfigBtn) readConfigBtn.addEventListener('click', requestConfigFromDevi
 if (readConfigHeaderBtn) readConfigHeaderBtn.addEventListener('click', requestConfigFromDevice);
 
 saveBtn.addEventListener('click', () => {
-    const usbPins = [24, 25];
-    const assignedPins = [
-        ...configData.hardware.buttons.flatMap(button => [button.gpio, button.led_gpio]),
-        ...configData.hardware.layer_led_gpios,
-        configData.midi_in?.rx_gpio,
-        ...(configData.bridge?.enabled ? [configData.bridge.tx_gpio, configData.bridge.rx_gpio] : [])
-    ].map(pin => pin === '' || pin == null ? null : Number(pin));
-    const conflictingPin = assignedPins.find(pin => usbPins.includes(pin));
-    if (conflictingPin !== undefined) {
-        alert(`GPIO ${conflictingPin} è riservato alla porta USB FUSB. Scegli un altro GPIO prima di salvare.`);
-        return;
-    }
     if (typeof bridgeProblem === 'function' && bridgeProblem()) {
-        alert(`Ponte WiFi: ${bridgeProblem()}`);
+        showToast(`❌ ${t('Ponte WiFi')}: ${bridgeProblem()}`, 'error');
         return;
     }
-    sendJson({ cmd: "set_config", data: configData });
-    window.backupLoadedNotSaved = false;
+    saveConfigToDevice();
 });
 
 exportBtn.addEventListener('click', () => exportBackup());
@@ -4769,9 +4881,21 @@ fileInput.addEventListener('change', (e) => {
     if (!file) return;
     const fr = new FileReader();
     fr.onload = (event) => {
+        const parsed = parseBackupFile(event.target.result);
+        if (parsed.error) {
+            showToast(`❌ ${t('Backup non aperto')}: ${parsed.error}. ${t('La configurazione mostrata non è cambiata.')}`, 'error');
+            fileInput.value = '';
+            return;
+        }
+        const info = parsed.data._backup;
+        const when = info?.date ? new Date(info.date).toLocaleString() : '—';
+        if (!confirm(`${t('Aprire questo backup?')}\n\n${info?.name || file.name}\n${when}\n${parsed.data.hardware.buttons.length} ${t('tasti')}, ${parsed.data.layers.length} layer\n\n${t('Sostituisce la configurazione mostrata (la pedaliera cambia solo quando premi Salva).')}`)) {
+            fileInput.value = '';
+            return;
+        }
+        const previous = configData;
         try {
-            configData = JSON.parse(event.target.result);
-            const info = configData._backup;
+            configData = parsed.data;
             delete configData._backup;
             normalizeConfig();
             renderExpressionDeadband();
@@ -4781,10 +4905,16 @@ fileInput.addEventListener('change', (e) => {
             renderMidiIn();
             populateOledInputsFromConfig();
             renderOledSimulator();
-            window.backupLoadedNotSaved = true;
+            markConfigClean('file');
             showBackupInfo(info, file.name);
+            showToast(t('Backup aperto. Premi "Salva su ESP32-P4" per scriverlo sulla pedaliera.'), 'ok');
             log(`Backup caricato da "${file.name}". Premi "Salva su ESP32-P4" per scriverlo sulla pedaliera.`, 'system');
-        } catch (err) { alert('File JSON non valido!'); }
+        } catch (err) {
+            configData = previous;
+            normalizeConfig();
+            renderButtons(); renderExprPedals(); renderExpressionKillswitch(); renderMidiIn();
+            showToast(`❌ ${t('Backup non aperto: il file contiene valori non validi. La configurazione mostrata non è cambiata.')}`, 'error');
+        }
         fileInput.value = '';
     };
     fr.readAsText(file);
@@ -4840,8 +4970,9 @@ document.getElementById('reqStateBtn').addEventListener('click', () => {
 
 // Load defaults
 document.getElementById('loadDefaultsBtn').addEventListener('click', () => {
-    if (confirm('Ripristinare la configurazione di default? Le modifiche non salvate andranno perse.')) {
+    if (confirm(t('Ripristinare la configurazione di default? Le modifiche non salvate andranno perse.'))) {
         initDefaultConfig();
+        markConfigClean('reset');
         renderButtons();
         renderExprPedals();
         renderExpressionKillswitch();
@@ -6167,7 +6298,7 @@ window.I18N_EN = {
     "Richiede il Pocket Master CFW 1.1 o più recente: con il CFW 1.0.x il comando viene ignorato. Gli slot si nominano e si regolano nella web app del CFW.": "Needs Pocket Master CFW 1.1 or later: CFW 1.0.x ignores it. Name and set up the slots in the CFW web app.",
     "Global EQ: slot successivo (CC 116, CFW 1.1+)": "Global EQ: next slot (CC 116, CFW 1.1+)",
     "Slot da scorrere": "Slots to cycle through",
-    "Ogni pressione passa allo slot spuntato successivo (es. 1 → 3 → 4 → 1) e lo mostra sull'OLED. Dopo l'accensione la prima pressione va al primo slot spuntato. Richiede il Pocket Master CFW 1.1 o più recente; nomi e regolazioni degli slot si fanno nella web app del CFW.": "Each press moves to the next checked slot (e.g. 1 → 3 → 4 → 1) and shows it on the OLED. After power-on the first press goes to the first checked slot. Needs Pocket Master CFW 1.1 or later; name and set up the slots in the CFW web app.",
+    "Ogni pressione passa allo slot spuntato successivo (es. 1 → 3 → 4 → 1) e lo mostra sull'OLED. La pedaliera legge dal Pocket Master quale slot è attivo (anche se lo cambi sul pedale), quindi parte sempre dallo slot giusto. Richiede il Pocket Master CFW 1.1 o più recente; nomi e regolazioni degli slot si fanno nella web app del CFW.": "Each press moves to the next checked slot (e.g. 1 → 3 → 4 → 1) and shows it on the OLED. The pedalboard reads the active slot from the Pocket Master (also when you change it on the pedal), so it always starts from the right slot. Needs Pocket Master CFW 1.1 or later; name and set up the slots in the CFW web app.",
     "Lascia spuntato almeno uno slot.": "Keep at least one slot checked.",
     "Collega la pedaliera (cavo USB o WiFi) e torna in modalità Pocket Master.": "Connect the pedalboard (USB cable or WiFi) and switch back to Pocket Master mode.",
     "Il firmware della pedaliera": "The pedalboard firmware",
@@ -6180,6 +6311,74 @@ window.I18N_EN = {
     "Il firmware di prima resta installato: puoi riprovare.": "The previous firmware is still installed: you can try again.",
     "Via WiFi: scegli il file .bin dall'app File dell'iPhone. Tieni Safari aperto e lo schermo acceso fino alla fine. Il ponte si aggiorna a parte:": "Over WiFi: pick the .bin file from the iPhone Files app. Keep Safari open and the screen on until the end. The bridge is updated separately:",
     "Aggiorna il ponte WiFi": "Update the WiFi bridge",
+    "Ci sono modifiche non ancora salvate sulla pedaliera": "There are changes not yet saved to the pedalboard",
+    "Configurazione letta dalla pedaliera": "Configuration read from the pedalboard",
+    "Backup aperto: non ancora salvato sulla pedaliera": "Backup opened: not yet saved to the pedalboard",
+    "Valori predefiniti: non ancora salvati sulla pedaliera": "Default values: not yet saved to the pedalboard",
+    "⚠ Configurazione non ancora letta dalla pedaliera": "⚠ Configuration not yet read from the pedalboard",
+    "modifiche non salvate": "unsaved changes",
+    "Ci sono modifiche non salvate: non rileggo la configurazione dalla pedaliera. Premi \"Salva su ESP32-P4\" per salvarle, oppure \"Leggi Config\" per scartarle.": "There are unsaved changes: the configuration is not re-read from the pedalboard. Press \"Save to ESP32-P4\" to keep them, or \"Read Config\" to discard them.",
+    "Le modifiche non salvate andranno perse e verrà caricata la configurazione della pedaliera. Continuare?": "Unsaved changes will be lost and the pedalboard configuration will be loaded. Continue?",
+    "La pedaliera non ha inviato la configurazione. Controlla il collegamento e premi \"Leggi Config\".": "The pedalboard did not send its configuration. Check the connection and press \"Read Config\".",
+    "Tasto": "Button",
+    "non esiste (massimo 54)": "does not exist (maximum 54)",
+    "è riservato a": "is reserved for",
+    "usato due volte": "used twice",
+    "e": "and",
+    "GPIO del tasto da assegnare": "button GPIO not assigned",
+    "LED layer": "Layer LED",
+    "Pedale": "Pedal",
+    "scegli un GPIO tra 49 e 54": "choose a GPIO between 49 and 54",
+    "Ponte WiFi": "WiFi bridge",
+    "uno dei due tasti non esiste più": "one of the two buttons no longer exists",
+    "scegli due tasti diversi": "choose two different buttons",
+    "Killswitch pedali": "Pedal killswitch",
+    "Commutazione e killswitch usano la stessa coppia di tasti": "Mode switch and killswitch use the same pair of buttons",
+    "fa parte della combinazione di commutazione, quindi nel profilo USB MIDI non può essere momentaneo": "is part of the mode-switch combination, so its USB MIDI profile cannot be momentary",
+    "fa parte della combinazione di commutazione, quindi non può avere un'azione momentanea": "is part of the mode-switch combination, so it cannot have a momentary action",
+    "Non salvato: correggi prima": "Not saved: fix these first",
+    "Questa configurazione non è stata letta dalla pedaliera: sono i valori predefiniti. Salvandola sostituisci la configurazione che c'è sulla pedaliera. Continuare?": "This configuration was not read from the pedalboard: these are the default values. Saving it replaces the configuration on the pedalboard. Continue?",
+    "Non salvato: la pedaliera non è collegata (o è in modalità USB MIDI).": "Not saved: the pedalboard is not connected (or is in USB MIDI mode).",
+    "Nessuna risposta dalla pedaliera: il salvataggio potrebbe non essere avvenuto. Controlla il collegamento e riprova.": "No reply from the pedalboard: the save may not have happened. Check the connection and try again.",
+    "Salvataggio in corso…": "Saving…",
+    "il file non è un JSON valido": "the file is not valid JSON",
+    "il file non contiene una configurazione": "the file does not contain a configuration",
+    "il file non sembra un backup della pedaliera (mancano tasti o layer)": "the file does not look like a pedalboard backup (buttons or layers missing)",
+    "La configurazione mostrata non è stata letta dalla pedaliera (sono i valori predefiniti). Salvare comunque il backup?": "The configuration shown was not read from the pedalboard (these are the default values). Save the backup anyway?",
+    "Rimuovere il pedale espressione": "Remove expression pedal",
+    "profili per patch usavano questo pedale: sono stati disattivati.": "per-patch profiles used this pedal: they have been disabled.",
+    "Il tasto rimosso faceva parte di una combinazione (commutazione o killswitch): la combinazione è stata disattivata, sceglila di nuovo nella scheda Pedali.": "The removed button was part of a combination (mode switch or killswitch): that combination has been disabled, choose it again in the Pedals tab.",
+    "Collegamento non riuscito": "Connection failed",
+    "Se la porta è aperta in un'altra scheda o programma, chiudilo e riprova.": "If the port is open in another tab or program, close it and try again.",
+    "Pedaliera scollegata — si ricollega da sola": "Pedalboard disconnected — it will reconnect by itself",
+    "Pedaliera scollegata. Quando torna disponibile (cavo o riavvio) mi ricollego da solo; le modifiche non salvate restano qui.": "Pedalboard disconnected. When it is available again (cable or restart) the page reconnects by itself; unsaved changes stay here.",
+    "✅ Pedaliera ricollegata.": "✅ Pedalboard reconnected.",
+    "Pedaliera non collegata: premi prima \"Connetti Seriale\".": "Pedalboard not connected: press \"Connect Serial\" first.",
+    "Backup non aperto": "Backup not opened",
+    "La configurazione mostrata non è cambiata.": "The configuration shown has not changed.",
+    "Aprire questo backup?": "Open this backup?",
+    "tasti": "buttons",
+    "Sostituisce la configurazione mostrata (la pedaliera cambia solo quando premi Salva).": "It replaces the configuration shown (the pedalboard changes only when you press Save).",
+    "Backup aperto. Premi \"Salva su ESP32-P4\" per scriverlo sulla pedaliera.": "Backup opened. Press \"Save to ESP32-P4\" to write it to the pedalboard.",
+    "Backup non aperto: il file contiene valori non validi. La configurazione mostrata non è cambiata.": "Backup not opened: the file contains invalid values. The configuration shown has not changed.",
+    "Comandi inviati alla pedaliera": "Commands sent to the pedalboard",
+    "Il ponte WiFi funziona, ma non riceve niente dalla pedaliera.": "The WiFi bridge works, but receives nothing from the pedalboard.",
+    "Controlla": "Check",
+    "filo dal pin IO6 della pedaliera al pin RX del ponte": "wire from the pedalboard's IO6 pin to the bridge's RX pin",
+    "filo GND tra le due schede": "GND wire between the two boards",
+    "dal computer col cavo: Avanzate → Ponte WiFi → \"Ponte attivo\" con GPIO TX 6 e RX 9, poi \"Salva su ESP32-P4\" (firmware pedaliera 1.3.0 o successivo)": "from the computer with the cable: Advanced → WiFi bridge → \"Bridge enabled\" with GPIO TX 6 and RX 9, then \"Save to ESP32-P4\" (pedalboard firmware 1.3.0 or later)",
+    "Il ponte riceve dati illeggibili dalla pedaliera": "The bridge receives unreadable data from the pedalboard",
+    "Controlla il filo GND tra le due schede e che il filo verso RX del ponte parta da IO6 della pedaliera.": "Check the GND wire between the two boards and that the wire to the bridge's RX comes from the pedalboard's IO6.",
+    "Il ponte riceve risposte dalla pedaliera, ma la pagina non le vede.": "The bridge receives replies from the pedalboard, but the page does not see them.",
+    "Ricarica la pagina. Se continua, segnalalo: è un errore del software.": "Reload the page. If it continues, report it: it is a software bug.",
+    "Collegamento col ponte attivo": "Bridge link active",
+    "ricevuti dal ponte": "received from the bridge",
+    "comandi": "commands",
+    "se l'iPhone è collegato e questo resta 0, controlla il filo dal TX del ponte al pin IO9 e il GND": "if the iPhone is connected and this stays 0, check the wire from the bridge's TX to pin IO9 and GND",
+    "Collegamento col ponte spento (attivalo qui sopra e salva).": "Bridge link off (enable it above and save).",
+    "display OLED": "OLED display",
+    "USB (FUSB)": "USB (FUSB)",
+    "Patch di destinazione": "Target patch",
     "Accordatore apri/chiudi": "Tuner open/close",
     "Accordatore apri/chiudi (CC 58)": "Tuner open/close (CC 58)",
     "Drum: finestra apri/chiudi": "Drum: window open/close",
@@ -6439,6 +6638,7 @@ function backupFileName(name, date) {
 }
 
 function exportBackup() {
+    if (typeof confirmBackupExport === 'function' && !confirmBackupExport()) return;
     const name = document.getElementById('backupName')?.value.trim() || '';
     const date = new Date();
     const data = {
@@ -6544,11 +6744,241 @@ function showToast(text, kind) {
         document.body.appendChild(box);
     }
     box.className = `toast toast-${kind || 'ok'}`;
+    if (kind === 'warn') kind = 'error'; /* gli avvisi restano finché non li tocchi */
     box.textContent = text;
     box.hidden = false;
     clearTimeout(box._timer);
     if (kind !== 'error') box._timer = setTimeout(() => { box.hidden = true; }, 4000);
 }
+
+</script>
+    <script>
+// ═══════════════════════════════════════════════════════════════════
+//  Protezione della configurazione (2026-12):
+//  - modifiche non salvate: pallino sul pulsante Salva, avviso chiudendo
+//    la pagina, nessuna rilettura automatica che le cancelli;
+//  - provenienza della configurazione (pedaliera / backup / predefinita):
+//    conferma prima di salvare o esportare i valori predefiniti;
+//  - controllo prima del salvataggio con le stesse regole del firmware
+//    (config_manager.c, pins_are_unique) e messaggi che dicono cosa correggere;
+//  - salvataggio con esito sempre visibile (inviato / nessuna risposta);
+//  - controllo dei file di backup prima di sostituire la configurazione.
+// ═══════════════════════════════════════════════════════════════════
+
+let configSnapshot = null;        // configurazione com'è sulla pedaliera (o nel backup appena aperto)
+let configSource = 'default';     // 'default' | 'device' | 'file' | 'reset'
+let pendingSave = null;           // { snapshot, timer } mentre si aspetta la risposta a set_config
+let configRequestAt = 0;          // ultima richiesta get_config (0 = nessuna in attesa)
+
+/* GPIO che non si possono usare (USB) o che rompono qualcosa sulla scheda. */
+const BLOCKED_PINS = { 24: 'USB (FUSB)', 25: 'USB (FUSB)', 10: 'display OLED', 11: 'display OLED' };
+
+function configJson() {
+    try { return JSON.stringify(configData); } catch (e) { return ''; }
+}
+
+/* La configurazione mostrata è uguale a quella salvata/letta? */
+function markConfigClean(source) {
+    configSnapshot = configJson();
+    if (source) configSource = source;
+    window.backupLoadedNotSaved = configSource === 'file';
+    updateUnsavedIndicator();
+}
+
+/* Configurazione modificata dopo l'ultima lettura o salvataggio. */
+function isConfigDirty() {
+    return configSnapshot !== null && configJson() !== configSnapshot;
+}
+
+/* Ci sono cose che la pedaliera non ha ancora (modifiche, backup o predefiniti scelti a mano). */
+function configHasUnsavedChanges() {
+    return isConfigDirty() || configSource === 'file' || configSource === 'reset';
+}
+
+function updateUnsavedIndicator() {
+    const unsaved = configHasUnsavedChanges();
+    const btn = document.getElementById('saveBtn');
+    if (btn) {
+        btn.classList.toggle('unsaved', unsaved);
+        btn.title = unsaved ? t('Ci sono modifiche non ancora salvate sulla pedaliera') : '';
+    }
+    const badge = document.getElementById('configSourceBadge');
+    if (badge) {
+        const labels = {
+            device: t('Configurazione letta dalla pedaliera'),
+            file: t('Backup aperto: non ancora salvato sulla pedaliera'),
+            reset: t('Valori predefiniti: non ancora salvati sulla pedaliera'),
+            default: t('⚠ Configurazione non ancora letta dalla pedaliera'),
+        };
+        badge.textContent = (labels[configSource] || '') + (unsaved && configSource === 'device' ? ' · ' + t('modifiche non salvate') : '');
+        badge.className = `config-source ${configSource === 'device' && !unsaved ? 'ok' : 'warn'}`;
+    }
+}
+setInterval(updateUnsavedIndicator, 1000);
+
+window.addEventListener('beforeunload', (event) => {
+    if (!configHasUnsavedChanges() || configSource === 'default') return;
+    event.preventDefault();
+    event.returnValue = '';
+});
+
+/* Una configurazione arrivata dalla pedaliera va applicata? Le risposte non
+   richieste (es. un altro iPhone collegato al ponte) non cancellano modifiche. */
+function shouldApplyIncomingConfig() {
+    const requested = configRequestAt && Date.now() - configRequestAt < 20000;
+    configRequestAt = 0;
+    if (requested || !configHasUnsavedChanges()) return true;
+    log('Configurazione ricevuta senza richiesta: ignorata perché ci sono modifiche non salvate.', 'system');
+    return false;
+}
+
+/* Prima di leggere la configurazione: true se si può procedere. */
+function confirmConfigRead(auto) {
+    if (!configHasUnsavedChanges() || configSource === 'default') return true;
+    if (auto) {
+        showToast(t('Ci sono modifiche non salvate: non rileggo la configurazione dalla pedaliera. Premi "Salva su ESP32-P4" per salvarle, oppure "Leggi Config" per scartarle.'), 'warn');
+        return false;
+    }
+    return confirm(t('Le modifiche non salvate andranno perse e verrà caricata la configurazione della pedaliera. Continuare?'));
+}
+
+function noteConfigRequested() {
+    const at = Date.now();
+    configRequestAt = at;
+    setTimeout(() => {
+        if (configRequestAt !== at) return;
+        configRequestAt = 0;
+        showToast(t('La pedaliera non ha inviato la configurazione. Controlla il collegamento e premi "Leggi Config".'), 'error');
+    }, 10000);
+}
+
+/* ── Controllo prima del salvataggio (stesse regole del firmware) ── */
+function validateConfigForSave() {
+    const problems = [];
+    const cfg = configData;
+    const buttons = cfg.hardware?.buttons || [];
+    const name = (i) => `${t('Tasto')} ${i + 1}`;
+    const num = (v) => (v === '' || v == null || Number.isNaN(Number(v))) ? null : Number(v);
+    const uses = new Map();   // gpio -> descrizione del primo uso
+    const claim = (pin, what) => {
+        if (pin == null || pin < 0) return;
+        if (pin > 54) { problems.push(`${what}: GPIO ${pin} ${t('non esiste (massimo 54)')}`); return; }
+        if (BLOCKED_PINS[pin]) { problems.push(`${what}: GPIO ${pin} ${t('è riservato a')} ${t(BLOCKED_PINS[pin])}`); return; }
+        if (uses.has(pin)) problems.push(`GPIO ${pin} ${t('usato due volte')}: ${uses.get(pin)} ${t('e')} ${what}`);
+        else uses.set(pin, what);
+    };
+
+    buttons.forEach((b, i) => {
+        const pin = num(b.gpio);
+        if (pin == null) problems.push(`${name(i)}: ${t('GPIO del tasto da assegnare')}`);
+        claim(pin, name(i));
+        claim(num(b.led_gpio), `LED ${name(i)}`);
+    });
+    (cfg.hardware?.layer_led_gpios || []).forEach((p, i) => claim(num(p), `${t('LED layer')} ${i + 1}`));
+    (cfg.expression_pedals || []).forEach((p, i) => {
+        if (!p.enabled) return;
+        const pin = num(p.gpio);
+        if (pin == null || pin < 49 || pin > 54) problems.push(`${t('Pedale')} ${i + 1}: ${t('scegli un GPIO tra 49 e 54')}`);
+        else claim(pin, `${t('Pedale')} ${i + 1}`);
+    });
+    if (cfg.midi_in?.enabled) claim(num(cfg.midi_in.rx_gpio), 'MIDI IN');
+    if (cfg.bridge?.enabled) {
+        claim(num(cfg.bridge.tx_gpio), `${t('Ponte WiFi')} TX`);
+        claim(num(cfg.bridge.rx_gpio), `${t('Ponte WiFi')} RX`);
+    }
+
+    const combo = (c, label) => {
+        if (!c?.enabled) return;
+        if (c.button_a >= buttons.length || c.button_b >= buttons.length) problems.push(`${label}: ${t('uno dei due tasti non esiste più')}`);
+        else if (c.button_a === c.button_b) problems.push(`${label}: ${t('scegli due tasti diversi')}`);
+    };
+    combo(cfg.expression_killswitch, t('Killswitch pedali'));
+    combo(cfg.mode_switch, t('Commutazione Pocket Master / MIDI'));
+    const ms = cfg.mode_switch, ks = cfg.expression_killswitch;
+    if (ms?.enabled && ks?.enabled &&
+        ((ms.button_a === ks.button_a && ms.button_b === ks.button_b) || (ms.button_a === ks.button_b && ms.button_b === ks.button_a)))
+        problems.push(t('Commutazione e killswitch usano la stessa coppia di tasti'));
+    if (ms?.enabled) {
+        [ms.button_a, ms.button_b].forEach(index => {
+            const usb = cfg.usb_midi_buttons?.[index];
+            if (usb && [1, 3].includes(usb.action) && usb.mode === 0)
+                problems.push(`${name(index)}: ${t('fa parte della combinazione di commutazione, quindi nel profilo USB MIDI non può essere momentaneo')}`);
+            const id = buttons[index]?.id;
+            (cfg.layers || []).forEach(layer => {
+                const b = layer.buttons.find(item => item.button_id === id);
+                const momentary = (a) => a && a.enabled !== false && a.mode === 1 && [1, 9].includes(a.action);
+                if (b && (momentary(b) || (b.functions || []).some(momentary)))
+                    problems.push(`${name(index)} (${layer.name}): ${t('fa parte della combinazione di commutazione, quindi non può avere un\'azione momentanea')}`);
+            });
+        });
+    }
+    return [...new Set(problems)];
+}
+
+/* Mostra i problemi trovati; true se si può salvare. */
+function checkConfigBeforeSave() {
+    const problems = validateConfigForSave();
+    if (!problems.length) return true;
+    const list = problems.slice(0, 6).map(p => `• ${p}`).join('\n') + (problems.length > 6 ? `\n… (+${problems.length - 6})` : '');
+    showToast(`❌ ${t('Non salvato: correggi prima')}:\n${list}`, 'error');
+    log(`Salvataggio bloccato:\n${list}`, 'error');
+    return false;
+}
+
+/* ── Salvataggio con esito sempre visibile ── */
+async function saveConfigToDevice() {
+    normalizeConfig();
+    if (!checkConfigBeforeSave()) return;
+    if (configSource === 'default' &&
+        !confirm(t('Questa configurazione non è stata letta dalla pedaliera: sono i valori predefiniti. Salvandola sostituisci la configurazione che c\'è sulla pedaliera. Continuare?'))) return;
+    const snapshot = configJson();
+    let sent = false;
+    try { sent = await sendJson({ cmd: 'set_config', data: configData }); } catch (e) { sent = false; }
+    if (!sent) {
+        showToast(`❌ ${t('Non salvato: la pedaliera non è collegata (o è in modalità USB MIDI).')}`, 'error');
+        return;
+    }
+    if (pendingSave) clearTimeout(pendingSave.timer);
+    pendingSave = {
+        snapshot,
+        timer: setTimeout(() => {
+            pendingSave = null;
+            showToast(`❌ ${t('Nessuna risposta dalla pedaliera: il salvataggio potrebbe non essere avvenuto. Controlla il collegamento e riprova.')}`, 'error');
+        }, 12000),
+    };
+    showToast(t('Salvataggio in corso…'), 'ok');
+}
+
+/* Risposta della pedaliera a set_config. */
+function onSaveResult(ok) {
+    if (!pendingSave) { if (ok) markConfigClean('device'); return; }
+    clearTimeout(pendingSave.timer);
+    if (ok) {
+        configSnapshot = pendingSave.snapshot;
+        configSource = 'device';
+        window.backupLoadedNotSaved = false;
+        updateUnsavedIndicator();
+    }
+    pendingSave = null;
+}
+
+/* ── Backup: controllo del file prima di sostituire la configurazione ── */
+function parseBackupFile(text) {
+    let data;
+    try { data = JSON.parse(text); } catch (e) { return { error: t('il file non è un JSON valido') }; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return { error: t('il file non contiene una configurazione') };
+    if (!Array.isArray(data.layers) || !data.hardware || !Array.isArray(data.hardware.buttons))
+        return { error: t('il file non sembra un backup della pedaliera (mancano tasti o layer)') };
+    return { data };
+}
+
+function confirmBackupExport() {
+    if (configSource !== 'default') return true;
+    return confirm(t('La configurazione mostrata non è stata letta dalla pedaliera (sono i valori predefiniti). Salvare comunque il backup?'));
+}
+
+/* All'avvio la configurazione mostrata sono i valori predefiniti. */
+markConfigClean('default');
 
 </script>
     <script>
@@ -6569,6 +6999,7 @@ let wifiRetryTimer = null;
 /* Diagnostica: righe ricevute dalla pedaliera da quando il ponte è collegato. */
 let wifiDeviceLines = 0;
 let wifiOpenedAt = 0;
+let wifiLastRx = 0;   /* il ponte manda un messaggio ogni 2 s: se tace, il collegamento è morto */
 
 function wifiDiagBox() {
     let box = document.getElementById('wifiDiag');
@@ -6638,6 +7069,7 @@ function connectWifi() {
         clearTimeout(stuck);
         wifiDeviceLines = 0;
         wifiOpenedAt = Date.now();
+        wifiLastRx = Date.now();
         port = { wifi: true };
         writer = {
             write: (text) => { socket.send(text.replace(/\n$/, '')); return Promise.resolve(); },
@@ -6648,9 +7080,10 @@ function connectWifi() {
         await sendJson({ cmd: 'get_status' });
         await sendJson({ cmd: 'req_state' });
         setReadButtonsVisible(true);
-        if (!window.backupLoadedNotSaved) setTimeout(() => requestConfigFromDevice(), 300);
+        setTimeout(() => requestConfigFromDevice({ auto: true }), 300);
     };
     socket.onmessage = (event) => {
+        wifiLastRx = Date.now();
         buffer += event.data + '\n';
         const lines = buffer.split('\n');
         buffer = lines.pop();
@@ -6697,6 +7130,18 @@ if (WIFI_LINK) {
         otaStatus.appendChild(link);
     }
     /* Tornando sulla pagina (iPhone in standby) ricollega subito. */
+    /* iOS al risveglio può lasciare un WebSocket "aperto" ma morto: se il ponte
+       tace da più di 6 s (manda un messaggio ogni 2 s) lo chiudo e mi ricollego. */
+    setInterval(() => {
+        if (document.visibilityState !== 'visible' || wifiManualClose) return;
+        if (wifiSocket && wifiSocket.readyState === WebSocket.OPEN && Date.now() - wifiLastRx > 6000) {
+            log('WiFi: nessun dato dal ponte da 6 s, ricollego.', 'system');
+            const dead = wifiSocket;
+            /* Pulizia e nuovo tentativo subito: su iOS la chiusura di un socket morto può tardare. */
+            try { dead.onclose(); } catch (e) { /* ignore */ }
+            try { dead.close(); } catch (e) { /* ignore */ }
+        }
+    }, 2000);
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && !wifiManualClose &&
             (!wifiSocket || wifiSocket.readyState !== WebSocket.OPEN)) {
