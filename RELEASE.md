@@ -1,4 +1,4 @@
-# Release notes — firmware 1.3.10 + WiFi bridge 1.1.8 (2026-12-01)
+# Release notes — firmware 1.3.10 + WiFi bridge 1.1.9 (2026-12-01)
 
 Firmware for WT9932P4-TINY / ESP32-P4, built with ESP-IDF 5.4.4. Tested on hardware by the author with a Pocket Master running **CFW 1.1.1** (Stock MIDI map), the WiFi bridge on a Waveshare ESP32-S3-Nano and an iPhone: normal use, block switches right after a preset change, Global EQ next slot, web app (unsaved changes, USB unplug/replug, iPhone sleep), and unplugging the Pocket Master while sending (no restart).
 
@@ -30,6 +30,9 @@ A full review of the firmware, the web app and the bridge looked for concrete fa
 - Backups are checked and summarized before they replace the configuration.
 - Removing a button keeps USB MIDI profiles and button combinations on the right buttons; removing a pedal keeps per-patch profiles on the right pedal; a new layer is reachable from "Switch layer" buttons that cycled through all layers.
 - Fields are no longer re-drawn while you type.
+
+### iPhone layout fix (web app, WiFi bridge 1.1.9)
+- On phones the Buttons tab no longer scrolls sideways: the layer tabs wrap onto two per row instead of a horizontally scrolling strip, and the page itself can never scroll horizontally. The pedalboard firmware is unchanged (1.3.10).
 
 ### WiFi bridge 1.1.8
 - A phone that sleeps without closing the connection no longer stalls the bridge (1 s send timeout instead of 5 s per message, TCP keep-alive, failing clients closed).

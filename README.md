@@ -171,7 +171,7 @@ Reliability release after a full review of the firmware, the web app and the WiF
 - **Lines to the web app are never split or mixed** (USB and WiFi bridge); a damaged save over WiFi now answers with an error instead of silence.
 - **Global EQ: next slot** reads the active slot from the Pocket Master (CFW 1.1+).
 - **Web app:** unsaved-changes marker and warnings, pre-save check with precise messages (GPIO 10/11 for the OLED and 24/25 for USB blocked), visible result of every save, automatic reconnection over USB, dead-WiFi detection on iPhone, preset menus P01…F50 instead of 0–99, backups checked before they replace the configuration, consistent references when removing buttons, pedals or adding layers.
-- **WiFi bridge 1.1.8:** a sleeping phone can no longer stall the bridge (1 s send timeout, TCP keep-alive, dead clients closed), no memory leak when the server is busy, and an interrupted bridge update is cancelled after ~30 s instead of hanging.
+- **WiFi bridge 1.1.9** (1.1.8 + phone layout fix: the Buttons tab no longer scrolls sideways): a sleeping phone can no longer stall the bridge (1 s send timeout, TCP keep-alive, dead clients closed), no memory leak when the server is busy, and an interrupted bridge update is cancelled after ~30 s instead of hanging.
 
 ## Changes in 1.3.8
 
