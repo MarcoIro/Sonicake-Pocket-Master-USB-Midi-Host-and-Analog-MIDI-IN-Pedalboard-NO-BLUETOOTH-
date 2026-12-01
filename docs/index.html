@@ -3161,6 +3161,9 @@ function normalizeConfig() {
     configData.expression_pedals = Array.isArray(configData.expression_pedals) ? configData.expression_pedals.slice(0, MAX_EXPR_PEDALS) : [];
     configData.expression_pedals.forEach((pedal, index) => {
         pedal.id = pedal.id || `expression-${index + 1}`;
+        /* La pedaliera mette il pedale nel posto "index": deve coincidere con la
+           posizione nell'elenco (anche dopo aver rimosso un pedale). */
+        pedal.index = index;
         pedal.gpio = pedal.gpio === '' || pedal.gpio == null ? null : Number(pedal.gpio);
         pedal.enabled = Boolean(pedal.enabled);
         pedal.label = pedal.label || `Pedale ${index + 1}`;
@@ -3876,7 +3879,7 @@ function updateExprPedal(index, path, value) {
 function addExprPedal() {
     normalizeConfig();
     if (configData.expression_pedals.length >= MAX_EXPR_PEDALS) {
-        alert(`Il firmware supporta al massimo ${MAX_EXPR_PEDALS} pedali espressione.`);
+        alert(`${t('Il firmware supporta al massimo')} ${MAX_EXPR_PEDALS} ${t('pedali espressione.')}`);
         return;
     }
     const number = configData.expression_pedals.length + 1;
@@ -4068,7 +4071,7 @@ function renderExprPatchSettings() {
 function addExprPatchSetting() {
     normalizeConfig();
     if (configData.expression_patch_settings.length >= 16) {
-        alert('Il firmware supporta al massimo 16 profili espressione per patch.');
+        alert(t('Il firmware supporta al massimo 16 profili espressione per patch.'));
         return;
     }
     const idx = configData.expression_patch_settings.length + 1;
@@ -4114,7 +4117,7 @@ function addExprPatchSetting() {
 function removeExprPatchSetting(index) {
     const item = configData.expression_patch_settings[index];
     if (!item) return;
-    if (!confirm(`Rimuovere il profilo espressione "${item.name || index + 1}"?`)) return;
+    if (!confirm(`${t('Rimuovere il profilo espressione')} "${item.name || index + 1}"?`)) return;
     configData.expression_patch_settings.splice(index, 1);
     renderExprPatchSettings();
 }
@@ -4247,7 +4250,7 @@ function addSceneMapping(layer, buttonId) {
     if (!btn) return;
     btn.scene_mappings = Array.isArray(btn.scene_mappings) ? btn.scene_mappings : [];
     if (btn.scene_mappings.length >= 16) {
-        alert('Il firmware supporta al massimo 16 regole di salto scena per tasto.');
+        alert(t('Il firmware supporta al massimo 16 regole di salto scena per tasto.'));
         return;
     }
     btn.scene_mappings.push({ from: 0, to: 1 });
@@ -4282,7 +4285,7 @@ function updateLayerLedPin(index, value) {
 function addButton() {
     normalizeConfig();
     if (configData.hardware.buttons.length >= MAX_BUTTONS) {
-        alert(`Il firmware supporta al massimo ${MAX_BUTTONS} tasti.`);
+        alert(`${t('Il firmware supporta al massimo')} ${MAX_BUTTONS} ${t('tasti')}.`);
         return;
     }
     const number = configData.hardware.buttons.length + 1;
@@ -4294,7 +4297,7 @@ function addButton() {
 
 function removeButton(buttonId) {
     const button = configData.hardware.buttons.find(item => item.id === buttonId);
-    if (!button || !confirm(`Rimuovere il tasto su GPIO ${button.gpio ?? 'non assegnato'} da tutti i layer?`)) return;
+    if (!button || !confirm(`${t('Rimuovere il tasto su GPIO')} ${button.gpio ?? t('non assegnato')} ${t('da tutti i layer?')}`)) return;
     const removedIndex = configData.hardware.buttons.indexOf(button);
     configData.hardware.buttons = configData.hardware.buttons.filter(item => item.id !== buttonId);
     configData.layers.forEach(layer => { layer.buttons = layer.buttons.filter(item => item.button_id !== buttonId); });
@@ -4316,12 +4319,13 @@ function removeButton(buttonId) {
 function addLayer() {
     normalizeConfig();
     if (configData.layers.length >= MAX_LAYERS) {
-        alert(`Il firmware supporta al massimo ${MAX_LAYERS} layer.`);
+        alert(`${t('Il firmware supporta al massimo')} ${MAX_LAYERS} layer.`);
         return;
     }
     const layerNumber = configData.layers.length;
-    const name = prompt(t('Nome del nuovo layer:'), `Layer ${String.fromCharCode(65 + layerNumber)}`);
-    if (name === null) return;
+    /* La pedaliera non memorizza i nomi dei layer: niente richiesta di un nome che
+       sparirebbe alla rilettura. */
+    const name = `Layer ${String.fromCharCode(65 + layerNumber)}`;
     const allBefore = (1 << layerNumber) - 1;
     const addBit = (obj) => {
         if (obj && Number(obj.layer_short_mask) === allBefore) obj.layer_short_mask = allBefore | (1 << layerNumber);
@@ -4342,7 +4346,7 @@ function addLayer() {
 function removeLayer(index) {
     if (configData.layers.length <= 1 || index < 0 || index >= configData.layers.length) return;
     const layer = configData.layers[index];
-    if (!confirm(`Eliminare il layer "${layer.name}"? L'operazione rimuove le sue assegnazioni dei tasti.`)) return;
+    if (!confirm(`${t('Eliminare il layer')} "${layer.name}"? ${t('L\'operazione rimuove le sue assegnazioni dei tasti.')}`)) return;
 
     // Drop the deleted layer's bit and shift higher layer indexes down in all
     // per-button short and long cycle masks.
@@ -4658,8 +4662,8 @@ function handleReceivedLine(lineStr) {
         } else if (msg.type === 'ack') {
             log(`✅ ACK: ${msg.cmd}`, 'system');
             if (msg.cmd === 'set_config' && typeof showToast === 'function') {
-                onSaveResult(true);
-                showToast(t('✅ Salvato sulla pedaliera. Rileggo la configurazione per conferma…'), 'ok');
+                const note = onSaveResult(true);
+                showToast(t('✅ Salvato sulla pedaliera. Rileggo la configurazione per conferma…') + (note ? `\n⚠ ${note}` : ''), note ? 'warn' : 'ok');
                 /* Rilettura: mostra subito se le impostazioni sono state davvero tenute. */
                 setTimeout(() => requestConfigFromDevice({ auto: true }), 600);
             }
@@ -4670,14 +4674,16 @@ function handleReceivedLine(lineStr) {
                 onSaveResult(false);
                 const reasons = {
                     'Invalid configuration': 'una o più impostazioni non sono accettate (per esempio un GPIO usato due volte, un pedale attivo senza GPIO, o la combinazione di tasti per cambiare modalità)',
-                    'Unable to save configuration to flash': 'la memoria della pedaliera non è riuscita a salvare (la configurazione precedente resta valida). Aggiorna la pedaliera al firmware 1.3.3 o successivo',
+                    'Unable to save configuration to flash': firmwareAtLeast(deviceState.fw, '1.3.3')
+                        ? 'la memoria della pedaliera non è riuscita a salvare: la configurazione è troppo grande (la configurazione precedente resta valida). Riduci layer, tasti o funzioni aggiuntive'
+                        : 'la memoria della pedaliera non è riuscita a salvare (la configurazione precedente resta valida). Aggiorna la pedaliera al firmware 1.3.3 o successivo',
                     'Not enough memory to stage configuration': 'memoria temporanea insufficiente sulla pedaliera: riprova',
                     'Damaged data received': 'i dati sono arrivati rovinati (collegamento disturbato), non è stato salvato niente: riprova',
                 };
                 const reason = String(msg.reason || '');
                 const key = Object.keys(reasons).find(k => reason.startsWith(k));
                 const detail = key && reason.length > key.length ? ` [${reason.slice(key.length).replace(/^[\s(]+|\)$/g, '')}]` : '';
-                showToast(`❌ Non salvato: ${key ? reasons[key] : reason}.${detail}`, 'error');
+                showToast(`❌ ${t('Non salvato')}: ${key ? t(reasons[key]) : reason}.${detail}`, 'error');
             }
         }
     } catch (e) {
@@ -4743,7 +4749,7 @@ async function sendOtaCommand(command, timeoutMs = 15000) {
     const response = new Promise((resolve, reject) => {
         const timeout = setTimeout(() => {
             if (firmwareAckWaiter) firmwareAckWaiter = null;
-            reject(new Error(`Timeout durante ${command.cmd}`));
+            reject(new Error(`${t('Nessuna risposta dalla pedaliera durante')} ${command.cmd}`));
         }, timeoutMs);
         firmwareAckWaiter = {
             resolve: (value) => { clearTimeout(timeout); resolve(value); },
@@ -4786,7 +4792,7 @@ async function uploadFirmware() {
     }
     if (!confirm(viaWifi
         ? `${t('Installare')} ${file.name} (${file.size} byte) ${t('via WiFi e riavviare la pedaliera? Tieni Safari aperto e lo schermo acceso fino alla fine (circa un minuto).')}`
-        : `Installare ${file.name} (${file.size} byte) e riavviare la pedaliera?`)) return;
+        : `${t('Installare')} ${file.name} (${file.size} byte) ${t('e riavviare la pedaliera?')}`)) return;
 
     button.disabled = true;
     input.disabled = true;
@@ -4817,7 +4823,7 @@ async function uploadFirmware() {
         status.textContent = `${t('Aggiornamento non riuscito')}: ${error.message}. ${t('Il firmware di prima resta installato: puoi riprovare.')}`;
         log(status.textContent, 'error');
         showToast(`❌ ${status.textContent}`, 'error');
-        if (started && writer) await sendJson({ cmd: 'ota_abort' });
+        if (started && writer) { try { await sendJson({ cmd: 'ota_abort' }); } catch (e) { /* collegamento perso */ } }
         button.disabled = false;
         input.disabled = false;
     }
@@ -6386,6 +6392,29 @@ window.I18N_EN = {
     "display OLED": "OLED display",
     "USB (FUSB)": "USB (FUSB)",
     "Patch di destinazione": "Target patch",
+    "non valido: per \"nessuno\" lascia il campo vuoto": "not valid: for \"none\" leave the field empty",
+    "Servono da 1 a 16 tasti": "From 1 to 16 buttons are needed",
+    "Servono da 1 a 6 layer": "From 1 to 6 layers are needed",
+    "scegli un GPIO tra 49 e 54 (o lascia vuoto)": "choose a GPIO between 49 and 54 (or leave it empty)",
+    "Il ponte WiFi resta attivo con i suoi pin: dall'iPhone non si può spegnere (lo staccheresti dalla pedaliera). Per cambiarlo usa il computer col cavo.": "The WiFi bridge stays enabled with its pins: it cannot be switched off from the iPhone (it would cut the iPhone off from the pedalboard). To change it, use the computer with the cable.",
+    "Non salvato: la configurazione è troppo grande per la pedaliera": "Not saved: the configuration is too large for the pedalboard",
+    "Riduci layer, tasti o funzioni aggiuntive.": "Reduce layers, buttons or extra functions.",
+    "il backup ha un numero di tasti o layer che la pedaliera non accetta": "the backup has a number of buttons or layers the pedalboard does not accept",
+    "Il firmware supporta al massimo": "The firmware supports at most",
+    "pedali espressione.": "expression pedals.",
+    "Rimuovere il profilo espressione": "Remove expression profile",
+    "Rimuovere il tasto su GPIO": "Remove the button on GPIO",
+    "da tutti i layer?": "from all layers?",
+    "Eliminare il layer": "Delete layer",
+    "L'operazione rimuove le sue assegnazioni dei tasti.": "This removes its button assignments.",
+    "Non salvato": "Not saved",
+    "Nessuna risposta dalla pedaliera durante": "No reply from the pedalboard during",
+    "e riavviare la pedaliera?": "and restart the pedalboard?",
+    "una o più impostazioni non sono accettate (per esempio un GPIO usato due volte, un pedale attivo senza GPIO, o la combinazione di tasti per cambiare modalità)": "one or more settings are not accepted (for example a GPIO used twice, an enabled pedal without GPIO, or the mode-switch button combination)",
+    "la memoria della pedaliera non è riuscita a salvare: la configurazione è troppo grande (la configurazione precedente resta valida). Riduci layer, tasti o funzioni aggiuntive": "the pedalboard memory could not store it: the configuration is too large (the previous configuration is still valid). Reduce layers, buttons or extra functions",
+    "la memoria della pedaliera non è riuscita a salvare (la configurazione precedente resta valida). Aggiorna la pedaliera al firmware 1.3.3 o successivo": "the pedalboard memory could not store it (the previous configuration is still valid). Update the pedalboard to firmware 1.3.3 or later",
+    "memoria temporanea insufficiente sulla pedaliera: riprova": "not enough temporary memory on the pedalboard: try again",
+    "i dati sono arrivati rovinati (collegamento disturbato), non è stato salvato niente: riprova": "the data arrived damaged (disturbed link), nothing was saved: try again",
     "Accordatore apri/chiudi": "Tuner open/close",
     "Accordatore apri/chiudi (CC 58)": "Tuner open/close (CC 58)",
     "Drum: finestra apri/chiudi": "Drum: window open/close",
@@ -6679,8 +6708,8 @@ function bridgeUsedPins() {
     const pins = [24, 25, 10, 11];
     (configData.hardware?.buttons || []).forEach(b => pins.push(b.gpio, b.led_gpio));
     (configData.hardware?.layer_led_gpios || []).forEach(p => pins.push(p));
-    (configData.expression_pedals || []).forEach(p => pins.push(p.gpio));
-    if (configData.midi_in?.rx_gpio != null) pins.push(configData.midi_in.rx_gpio);
+    (configData.expression_pedals || []).forEach(p => { if (p.enabled) pins.push(p.gpio); });
+    if (configData.midi_in?.enabled && configData.midi_in?.rx_gpio != null) pins.push(configData.midi_in.rx_gpio);
     return pins.filter(p => p !== null && p !== undefined && p !== '' && Number(p) >= 0).map(Number);
 }
 
@@ -6776,6 +6805,11 @@ let configSnapshot = null;        // configurazione com'è sulla pedaliera (o ne
 let configSource = 'default';     // 'default' | 'device' | 'file' | 'reset'
 let pendingSave = null;           // { snapshot, timer } mentre si aspetta la risposta a set_config
 let configRequestAt = 0;          // ultima richiesta get_config (0 = nessuna in attesa)
+let lastDeviceBridge = null;      // impostazioni del ponte come sono sulla pedaliera
+
+/* Il comando set_config viaggia come una riga sola: la pedaliera ne accetta al
+   massimo 40 KB (buffer di ricezione). Oltre, la riga verrebbe persa. */
+const MAX_SET_CONFIG_CHARS = 39000;
 
 /* GPIO che non si possono usare (USB) o che rompono qualcosa sulla scheda. */
 const BLOCKED_PINS = { 24: 'USB (FUSB)', 25: 'USB (FUSB)', 10: 'display OLED', 11: 'display OLED' };
@@ -6788,6 +6822,7 @@ function configJson() {
 function markConfigClean(source) {
     configSnapshot = configJson();
     if (source) configSource = source;
+    if (source === 'device' && configData.bridge) lastDeviceBridge = { ...configData.bridge };
     window.backupLoadedNotSaved = configSource === 'file';
     updateUnsavedIndicator();
 }
@@ -6824,7 +6859,7 @@ function updateUnsavedIndicator() {
 setInterval(updateUnsavedIndicator, 1000);
 
 window.addEventListener('beforeunload', (event) => {
-    if (!configHasUnsavedChanges() || configSource === 'default') return;
+    if (!configHasUnsavedChanges() || (configSource === 'default' && !isConfigDirty())) return;
     event.preventDefault();
     event.returnValue = '';
 });
@@ -6841,7 +6876,7 @@ function shouldApplyIncomingConfig() {
 
 /* Prima di leggere la configurazione: true se si può procedere. */
 function confirmConfigRead(auto) {
-    if (!configHasUnsavedChanges() || configSource === 'default') return true;
+    if (!configHasUnsavedChanges() || (configSource === 'default' && !isConfigDirty())) return true;
     if (auto) {
         showToast(t('Ci sono modifiche non salvate: non rileggo la configurazione dalla pedaliera. Premi "Salva su ESP32-P4" per salvarle, oppure "Leggi Config" per scartarle.'), 'warn');
         return false;
@@ -6868,13 +6903,16 @@ function validateConfigForSave() {
     const num = (v) => (v === '' || v == null || Number.isNaN(Number(v))) ? null : Number(v);
     const uses = new Map();   // gpio -> descrizione del primo uso
     const claim = (pin, what) => {
-        if (pin == null || pin < 0) return;
+        if (pin == null) return;
+        if (pin < 0) { problems.push(`${what}: GPIO ${pin} ${t('non valido: per "nessuno" lascia il campo vuoto')}`); return; }
         if (pin > 54) { problems.push(`${what}: GPIO ${pin} ${t('non esiste (massimo 54)')}`); return; }
         if (BLOCKED_PINS[pin]) { problems.push(`${what}: GPIO ${pin} ${t('è riservato a')} ${t(BLOCKED_PINS[pin])}`); return; }
         if (uses.has(pin)) problems.push(`GPIO ${pin} ${t('usato due volte')}: ${uses.get(pin)} ${t('e')} ${what}`);
         else uses.set(pin, what);
     };
 
+    if (buttons.length < 1 || buttons.length > 16) problems.push(t('Servono da 1 a 16 tasti'));
+    if (!(cfg.layers || []).length || cfg.layers.length > 6) problems.push(t('Servono da 1 a 6 layer'));
     buttons.forEach((b, i) => {
         const pin = num(b.gpio);
         if (pin == null) problems.push(`${name(i)}: ${t('GPIO del tasto da assegnare')}`);
@@ -6883,8 +6921,12 @@ function validateConfigForSave() {
     });
     (cfg.hardware?.layer_led_gpios || []).forEach((p, i) => claim(num(p), `${t('LED layer')} ${i + 1}`));
     (cfg.expression_pedals || []).forEach((p, i) => {
-        if (!p.enabled) return;
         const pin = num(p.gpio);
+        if (!p.enabled) {
+            /* La pedaliera rifiuta anche un pedale spento con un GPIO fuori da 49–54. */
+            if (pin != null && (pin < 49 || pin > 54)) problems.push(`${t('Pedale')} ${i + 1}: ${t('scegli un GPIO tra 49 e 54 (o lascia vuoto)')}`);
+            return;
+        }
         if (pin == null || pin < 49 || pin > 54) problems.push(`${t('Pedale')} ${i + 1}: ${t('scegli un GPIO tra 49 e 54')}`);
         else claim(pin, `${t('Pedale')} ${i + 1}`);
     });
@@ -6938,6 +6980,24 @@ async function saveConfigToDevice() {
     if (!checkConfigBeforeSave()) return;
     if (configSource === 'default' &&
         !confirm(t('Questa configurazione non è stata letta dalla pedaliera: sono i valori predefiniti. Salvandola sostituisci la configurazione che c\'è sulla pedaliera. Continuare?'))) return;
+    /* Dall'iPhone il ponte è il collegamento stesso: un salvataggio che lo
+       spegne o ne cambia i pin lascerebbe l'iPhone senza pedaliera (si
+       recupera solo col cavo). Le sue impostazioni restano quelle attuali. */
+    let saveNote = '';
+    if (port?.wifi && lastDeviceBridge?.enabled) {
+        const b = configData.bridge || {};
+        if (!b.enabled || b.tx_gpio !== lastDeviceBridge.tx_gpio || b.rx_gpio !== lastDeviceBridge.rx_gpio) {
+            configData.bridge = { ...lastDeviceBridge };
+            if (typeof renderBridgeSettings === 'function') renderBridgeSettings();
+            saveNote = t('Il ponte WiFi resta attivo con i suoi pin: dall\'iPhone non si può spegnere (lo staccheresti dalla pedaliera). Per cambiarlo usa il computer col cavo.');
+            showToast(saveNote, 'warn');
+        }
+    }
+    const command = JSON.stringify({ cmd: 'set_config', data: configData });
+    if (command.length > MAX_SET_CONFIG_CHARS) {
+        showToast(`❌ ${t('Non salvato: la configurazione è troppo grande per la pedaliera')} (${Math.round(command.length / 1024)} KB, max ${Math.floor(MAX_SET_CONFIG_CHARS / 1024)} KB). ${t('Riduci layer, tasti o funzioni aggiuntive.')}`, 'error');
+        return;
+    }
     const snapshot = configJson();
     let sent = false;
     try { sent = await sendJson({ cmd: 'set_config', data: configData }); } catch (e) { sent = false; }
@@ -6948,6 +7008,7 @@ async function saveConfigToDevice() {
     if (pendingSave) clearTimeout(pendingSave.timer);
     pendingSave = {
         snapshot,
+        note: saveNote,
         timer: setTimeout(() => {
             pendingSave = null;
             showToast(`❌ ${t('Nessuna risposta dalla pedaliera: il salvataggio potrebbe non essere avvenuto. Controlla il collegamento e riprova.')}`, 'error');
@@ -6958,8 +7019,9 @@ async function saveConfigToDevice() {
 
 /* Risposta della pedaliera a set_config. */
 function onSaveResult(ok) {
-    if (!pendingSave) { if (ok) markConfigClean('device'); return; }
+    if (!pendingSave) return ''; /* risposta in ritardo: la rilettura automatica decide, senza cancellare modifiche */
     clearTimeout(pendingSave.timer);
+    const note = pendingSave.note || '';
     if (ok) {
         configSnapshot = pendingSave.snapshot;
         configSource = 'device';
@@ -6967,6 +7029,7 @@ function onSaveResult(ok) {
         updateUnsavedIndicator();
     }
     pendingSave = null;
+    return note;
 }
 
 /* ── Backup: controllo del file prima di sostituire la configurazione ── */
@@ -6976,6 +7039,8 @@ function parseBackupFile(text) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return { error: t('il file non contiene una configurazione') };
     if (!Array.isArray(data.layers) || !data.hardware || !Array.isArray(data.hardware.buttons))
         return { error: t('il file non sembra un backup della pedaliera (mancano tasti o layer)') };
+    if (data.hardware.buttons.length < 1 || data.hardware.buttons.length > 16 || data.layers.length < 1 || data.layers.length > 6)
+        return { error: t('il backup ha un numero di tasti o layer che la pedaliera non accetta') };
     return { data };
 }
 

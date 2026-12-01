@@ -1,12 +1,34 @@
-# Release notes — firmware 1.3.10 + WiFi bridge 1.1.9 (2026-12-01)
+# Release notes — firmware 1.3.11 + WiFi bridge 1.1.10 (2026-12-01) — final release
 
-Firmware for WT9932P4-TINY / ESP32-P4, built with ESP-IDF 5.4.4. Tested on hardware by the author with a Pocket Master running **CFW 1.1.1** (Stock MIDI map), the WiFi bridge on a Waveshare ESP32-S3-Nano and an iPhone: normal use, block switches right after a preset change, Global EQ next slot, web app (unsaved changes, USB unplug/replug, iPhone sleep), and unplugging the Pocket Master while sending (no restart).
+Firmware for WT9932P4-TINY / ESP32-P4, built with ESP-IDF 5.4.4. Tested on hardware by the author with a Pocket Master running **CFW 1.1.1** (Stock MIDI map), the WiFi bridge on a Waveshare ESP32-S3-Nano and an iPhone. CFW 1.1.2 changes nothing for MIDI/USB.
 
 Update with OTA: open `docs/index.html` (or the GitHub Pages link), connect, tab **Backup & firmware**, select `firmware/pedaliera-firmware.bin`. From 1.3.8 on this also works from an iPhone through the WiFi bridge. The bootloader, partition table and OTA data are unchanged. Stored configurations are compatible in both directions.
 
 WiFi bridge: update it over WiFi (`http://192.168.4.1/aggiorna`) with `wifi-bridge/bridge-firmware.bin`. Its other files are unchanged.
 
-## New in 1.3.10 — reliability review
+## New in 1.3.11 — second full review (final release)
+
+### Firmware 1.3.11
+- Footswitch task stack 3 → 6 KB (the deepest press left ~100 bytes of headroom); USB receive-recovery task stack 2 → 3 KB.
+- Expression pedals: the ADC is switched on/off (killswitch, configuration save) and read under one lock, so the killswitch can no longer hang the ADC driver and trigger a watchdog reboot.
+- Block presses kept during a preset load are dropped instead of being applied against the previous preset's states when the load fails, and the next idle check re-reads the real states; they are also dropped on a Pocket Master disconnect.
+- Preset sync phase transitions are atomic across the two cores (a well-timed preset press is no longer cancelled).
+- Manual SysEx from the web app is rejected when it contains F7 bytes inside (TX buffer overflow).
+- USB MIDI mode: one message at a time to the computer (buttons, pedals and MIDI IN could interleave bytes).
+
+### WiFi bridge 1.1.10
+- Outgoing message queue rebuilt: lines live in the bridge's own 16-entry queue and the HTTP server only receives a wake-up, re-sent by the 2 s diagnostics, so no line or memory is ever lost and replies can never stop permanently (the 1.1.7 counter could leak when a phone left WiFi range).
+- When the queue is full, status lines are dropped before replies (saved, configuration, firmware update).
+- WebSocket frames are sent whole or the connection is closed (a slow phone no longer receives truncated data).
+
+### Web app
+- A save from the iPhone keeps the WiFi bridge enabled with its pins (with a warning), so the phone can never cut itself off.
+- Configurations larger than the pedalboard's command line (~39 KB, many layers and extra functions) are blocked with a clear message instead of being silently dropped.
+- Expression pedals keep their slot after another pedal is removed (per-patch profiles and the OLED bar stayed on the wrong slot).
+- Pre-save check: GPIO -1 ("leave empty for none"), disabled pedals with a GPIO outside 49–54, 1–16 buttons and 1–6 layers; backups with invalid counts are rejected.
+- The "memory full" message matches the firmware version; firmware-update controls are re-enabled if the cable is pulled mid-update; edits made before the first read and late save confirmations no longer lose changes; no layer-name prompt (the pedalboard does not store layer names); dialogs translated.
+
+## Included from 1.3.10 — reliability review
 
 A full review of the firmware, the web app and the bridge looked for concrete failure scenarios; the important ones are fixed.
 
