@@ -160,9 +160,13 @@ For OTA, select **only** the application `.bin`. Do not select `bootloader.bin`,
 - The web app (Italian / English) is organized in tabs (Live, Buttons, Pedals, USB MIDI, Backup & firmware, Advanced) and adapts to phone screens. It reads the pedalboard configuration automatically on connect, shows the firmware version, provides live status, manual CC/SysEx sending, named and dated backups, and firmware updates (USB cable, or WiFi through the optional bridge). Every save shows a clear "saved" / "not saved (reason)" message and reads the configuration back. Before saving, the app checks the configuration with the same rules as the firmware and names exactly what to fix (for example a GPIO used twice); unsaved changes are marked on the Save button, are never overwritten by an automatic re-read, and trigger a warning when closing the page. The app reconnects by itself after a cable unplug or a pedalboard restart. Configuration is stored compressed in the board's NVS flash.
 - **Optional WiFi bridge for iPhone/iPad** (Safari has no WebSerial): a small ESP32-S3 board on 3 wires creates its own WiFi network and serves the same web app at `http://192.168.4.1`. See [`wifi-bridge/README.md`](wifi-bridge/README.md).
 
-## Latest firmware changes (1.3.11 — final release)
+## Latest firmware changes (1.4.0)
 
-A second full review of the firmware, the web app and the WiFi bridge before the final release.
+The expression pedal now publishes all enabled targets from one shared position sample in a fixed T1 → T2 → T3 order. The cycle is 60 ms (up to about 50 SysEx writes/s total for three targets), with at least 10 ms between writes. An unchanged value is still sent when a target's range is clamped, so that target keeps its place in the sequence. Curves, ranges and jitter filtering are unchanged; there is no position slew limiter. The author reports the pedal works well after changing the T3 assignment; delay Mod parameters may still feel stepped.
+
+## Included in firmware 1.3.11 — reliability review
+
+The 1.3.11 release followed a second full review of the firmware, the web app and the WiFi bridge.
 
 - **Footswitch task stack doubled** (3 → 6 KB): the deepest press ("Change effect" plus the status line) left only about 100 bytes of headroom. The USB receive-recovery task also got more stack.
 - **Expression pedal killswitch can no longer reboot the board:** switching the ADC off (killswitch, or a configuration save) while the pedal task was reading it could hang inside the ADC driver until the watchdog restarted the board. The ADC lifecycle and every read now share one lock (a few milliseconds at most).
@@ -215,7 +219,7 @@ Available features depend on the physical pedalboard wiring. FUSB pins are reser
 
 The pedalboard can send its native scene and Freeze commands to the community Pocket Master CFW using the CFW's **Stock MIDI map**: Base / Scene 1 / Scene 2 use CC 85 / 82 / 83, and FREEZE uses CC 114. FREEZE alternates 127 (on) and 0 (off), matching the CFW's documented threshold behavior. If the Pocket Master uses a **Custom MIDI map**, keep these CC assignments mapped to the same functions. See the [CFW MIDI manual](https://pocketmaster-cfw.guitar-training-generator.com/manual/#midi) and [CC recipes](https://pocketmaster-cfw.guitar-training-generator.com/midi/recipes/).
 
-This is MIDI compatibility; the pedalboard does not install or update the Pocket Master CFW. Firmware 1.3.11 was tested by the author with Pocket Master **CFW 1.1.1** on the Stock MIDI map (earlier versions with CFW 1.0.3). CFW 1.1.2 (2026-11-29) only fixes a screen-theme drawing issue and changes nothing for MIDI/USB. The Global EQ slot commands need CFW 1.1 or later. The CFW-only features (BPM tap, ready-made CFW commands, CFW effect models) need the CFW; everything else also works with the stock Pocket Master firmware.
+This is MIDI compatibility; the pedalboard does not install or update the Pocket Master CFW. Firmware 1.4.0 was tested by the author with Pocket Master **CFW 1.1.1** on the Stock MIDI map (earlier versions with CFW 1.0.3). CFW 1.1.2 (2026-11-29) only fixes a screen-theme drawing issue and changes nothing for MIDI/USB. The Global EQ slot commands need CFW 1.1 or later. The CFW-only features (BPM tap, ready-made CFW commands, CFW effect models) need the CFW; everything else also works with the stock Pocket Master firmware.
 
 ## Parts list and wiring reference
 

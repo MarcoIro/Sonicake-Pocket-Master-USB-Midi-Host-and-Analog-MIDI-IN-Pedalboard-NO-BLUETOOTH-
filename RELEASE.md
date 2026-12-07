@@ -1,12 +1,19 @@
-# Release notes — firmware 1.3.11 + WiFi bridge 1.1.10 (2026-12-01) — final release
+# Release notes — firmware 1.4.0 + WiFi bridge 1.1.10 (2026-12-07)
 
-Firmware for WT9932P4-TINY / ESP32-P4, built with ESP-IDF 5.4.4. Tested on hardware by the author with a Pocket Master running **CFW 1.1.1** (Stock MIDI map), the WiFi bridge on a Waveshare ESP32-S3-Nano and an iPhone. CFW 1.1.2 changes nothing for MIDI/USB.
+Firmware for WT9932P4-TINY / ESP32-P4, built with ESP-IDF 5.4.4. Firmware behavior was tried on the author's hardware with a Pocket Master running **CFW 1.1.1** (Stock MIDI map). Delay Mod parameters may still feel stepped; the author chose to release the current version. The WiFi bridge remains 1.1.10 and is unchanged. CFW 1.1.2 changes nothing for MIDI/USB.
 
 Update with OTA: open `docs/index.html` (or the GitHub Pages link), connect, tab **Backup & firmware**, select `firmware/pedaliera-firmware.bin`. From 1.3.8 on this also works from an iPhone through the WiFi bridge. The bootloader, partition table and OTA data are unchanged. Stored configurations are compatible in both directions.
 
 WiFi bridge: update it over WiFi (`http://192.168.4.1/aggiorna`) with `wifi-bridge/bridge-firmware.bin`. Its other files are unchanged.
 
-## New in 1.3.11 — second full review (final release)
+## New in 1.4.0 — expression target synchronization
+
+- All enabled expression targets use one shared pedal position and are staged in a fixed T1 → T2 → T3 order.
+- The cycle is 60 ms, up to about 50 SysEx writes/s total with three targets; expression writes are separated by at least 10 ms.
+- Targets still send their turn when their mapped range produces an unchanged value.
+- Curves, ranges and jitter filtering are unchanged. No position slew limiter is applied.
+
+## Included from 1.3.11 — second full review
 
 ### Firmware 1.3.11
 - Footswitch task stack 3 → 6 KB (the deepest press left ~100 bytes of headroom); USB receive-recovery task stack 2 → 3 KB.
